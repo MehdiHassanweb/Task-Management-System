@@ -1,0 +1,1294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TaskFlow Pro - Collaborative Project Management</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        * {
+            font-family: 'Inter', sans-serif;
+        }
+        
+        body {
+            overflow: hidden;
+        }
+        
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+        
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        
+        .task-card {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            cursor: grab;
+            touch-action: none;
+        }
+        
+        .task-card:active {
+            cursor: grabbing;
+        }
+        
+        .task-card.dragging {
+            opacity: 0.4;
+            transform: rotate(2deg) scale(0.95);
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+        }
+        
+        .column-drop-zone {
+            transition: all 0.2s ease;
+            min-height: 200px;
+        }
+        
+        .column-drop-zone.drag-over {
+            background: rgba(99, 102, 241, 0.08);
+            border: 2px dashed #6366f1;
+            border-radius: 0.75rem;
+        }
+        
+        .sidebar-link {
+            position: relative;
+            transition: all 0.2s;
+        }
+        
+        .sidebar-link::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 50%;
+            transform: translateY(-50%) scaleY(0);
+            height: 60%;
+            width: 3px;
+            background: #6366f1;
+            border-radius: 0 4px 4px 0;
+            transition: transform 0.2s;
+        }
+        
+        .sidebar-link:hover::before,
+        .sidebar-link.active::before {
+            transform: translateY(-50%) scaleY(1);
+        }
+        
+        .sidebar-link.active {
+            background: rgba(99, 102, 241, 0.1);
+            color: #6366f1;
+        }
+        
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        .animate-slide-in {
+            animation: slideIn 0.3s ease-out forwards;
+        }
+        
+        @keyframes pulse-ring {
+            0% {
+                transform: scale(0.8);
+                opacity: 0.5;
+            }
+            100% {
+                transform: scale(2);
+                opacity: 0;
+            }
+        }
+        
+        .live-indicator::before {
+            content: '';
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            background: #22c55e;
+            animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+        
+        .modal-enter {
+            animation: modalEnter 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        @keyframes modalEnter {
+            from {
+                opacity: 0;
+                transform: scale(0.95) translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1) translateY(0);
+            }
+        }
+        
+        .chart-bar {
+            transition: height 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        .progress-fill {
+            transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        .tag-active {
+            background: rgba(99, 102, 241, 0.1);
+            border-color: #6366f1;
+            color: #6366f1;
+        }
+        
+        .toast-enter {
+            animation: toastEnter 0.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+        }
+        
+        @keyframes toastEnter {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+        
+        .toast-exit {
+            animation: toastExit 0.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+        }
+        
+        @keyframes toastExit {
+            from {
+                transform: translateX(0);
+                opacity: 1;
+            }
+            to {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+        }
+        
+        .view-transition {
+            animation: viewFade 0.3s ease-out;
+        }
+        
+        @keyframes viewFade {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 h-screen w-screen overflow-hidden">
+
+    <!-- Main Application Container -->
+    <div class="flex h-full w-full">
+        
+        <!-- Sidebar Navigation -->
+        <aside class="w-72 bg-white border-r border-slate-200 flex flex-col shadow-sm z-20 flex-shrink-0">
+            <!-- Logo Section -->
+            <div class="p-6 border-b border-slate-100">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 bg-gradient-to-br from-indigo-600 to-violet-600 rounded-xl flex items-center justify-center shadow-lg shadow-indigo-200 relative overflow-hidden">
+                        <div class="absolute inset-0 bg-white opacity-20"></div>
+                        <i data-lucide="layers" class="w-6 h-6 text-white relative z-10"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-xl font-bold bg-gradient-to-r from-indigo-700 to-violet-700 bg-clip-text text-transparent">TaskFlow</h1>
+                        <p class="text-xs text-slate-500 font-medium">Pro Workspace</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Navigation Links -->
+            <nav class="flex-1 p-4 space-y-1 overflow-y-auto custom-scrollbar">
+                <button onclick="app.navigate('board')" id="nav-board" class="sidebar-link active w-full flex items-center gap-3 px-4 py-3 text-sm font-medium text-slate-700 rounded-xl hover:bg-slate-50 transition-all">
+                    <i data-lucide="layout-kanban" class="w-5 h-5 text-indigo-500"></i>
+                    <span>Kanban Board</span>
+                </button>
+                
+                <button onclick="app.navigate('analytics')" id="nav-analytics" class="sidebar-link w-full flex items-center gap-3 px-4 py-3 text-sm font-medium text-slate-700 rounded-xl hover:bg-slate-50 transition-all">
+                    <i data-lucide="bar-chart-3" class="w-5 h-5 text-emerald-500"></i>
+                    <span>Team Analytics</span>
+                </button>
+                
+                <button onclick="app.navigate('team')" id="nav-team" class="sidebar-link w-full flex items-center gap-3 px-4 py-3 text-sm font-medium text-slate-700 rounded-xl hover:bg-slate-50 transition-all">
+                    <i data-lucide="users" class="w-5 h-5 text-blue-500"></i>
+                    <span>Team Members</span>
+                </button>
+                
+                <button onclick="app.navigate('calendar')" id="nav-calendar" class="sidebar-link w-full flex items-center gap-3 px-4 py-3 text-sm font-medium text-slate-700 rounded-xl hover:bg-slate-50 transition-all">
+                    <i data-lucide="calendar" class="w-5 h-5 text-orange-500"></i>
+                    <span>Calendar</span>
+                </button>
+            </nav>
+
+            <!-- Real-time Status Card -->
+            <div class="p-4 border-t border-slate-100">
+                <div class="bg-gradient-to-br from-indigo-50 to-violet-50 rounded-2xl p-4 border border-indigo-100 relative overflow-hidden">
+                    <div class="absolute top-0 right-0 w-32 h-32 bg-indigo-200 rounded-full -mr-16 -mt-16 opacity-20"></div>
+                    
+                    <div class="relative z-10">
+                        <div class="flex items-center gap-2 mb-3">
+                            <div class="relative w-2.5 h-2.5">
+                                <div class="live-indicator absolute inset-0 bg-green-500 rounded-full"></div>
+                                <div class="absolute inset-0 bg-green-500 rounded-full"></div>
+                            </div>
+                            <span class="text-xs font-bold text-indigo-900 uppercase tracking-wider">Live Sync</span>
+                        </div>
+                        
+                        <p class="text-xs text-indigo-700 mb-3 font-medium">Connected to Firebase</p>
+                        
+                        <div class="flex -space-x-2 overflow-hidden">
+                            <img src="https://i.pravatar.cc/150?img=1" class="w-8 h-8 rounded-full border-2 border-white object-cover" alt="User">
+                            <img src="https://i.pravatar.cc/150?img=2" class="w-8 h-8 rounded-full border-2 border-white object-cover" alt="User">
+                            <img src="https://i.pravatar.cc/150?img=3" class="w-8 h-8 rounded-full border-2 border-white object-cover" alt="User">
+                            <div class="w-8 h-8 rounded-full border-2 border-white bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-600">+2</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="flex-1 flex flex-col min-w-0 bg-slate-50">
+            <!-- Header -->
+            <header class="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-6 lg:px-8 shadow-sm z-10 flex-shrink-0">
+                <div class="flex items-center gap-4">
+                    <h2 id="page-title" class="text-xl font-bold text-slate-900">Project Board</h2>
+                    <span class="hidden sm:inline-flex px-3 py-1 bg-indigo-100 text-indigo-700 rounded-full text-xs font-bold uppercase tracking-wider">Q1 2024</span>
+                </div>
+                
+                <div class="flex items-center gap-3 lg:gap-4">
+                    <!-- Search -->
+                    <div class="hidden md:block relative">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 transform -translate-y-1/2"></i>
+                        <input type="text" id="search-input" placeholder="Search tasks..." 
+                               class="pl-9 pr-4 py-2 bg-slate-100 border-0 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 w-48 lg:w-64 transition-all">
+                    </div>
+                    
+                    <!-- New Task Button -->
+                    <button onclick="app.openTaskModal()" 
+                            class="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-all shadow-md shadow-indigo-200 hover:shadow-lg hover:shadow-indigo-300 active:scale-95 text-sm font-medium">
+                        <i data-lucide="plus" class="w-4 h-4"></i>
+                        <span class="hidden sm:inline">New Task</span>
+                    </button>
+                    
+                    <!-- Notifications -->
+                    <button onclick="app.toggleNotifications()" class="relative p-2 text-slate-600 hover:bg-slate-100 rounded-lg transition-colors">
+                        <i data-lucide="bell" class="w-5 h-5"></i>
+                        <span id="notif-badge" class="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full"></span>
+                    </button>
+                    
+                    <!-- Profile -->
+                    <div class="flex items-center gap-3 pl-3 border-l border-slate-200">
+                        <img src="https://i.pravatar.cc/150?img=11" class="w-9 h-9 rounded-full border-2 border-indigo-100 object-cover cursor-pointer hover:border-indigo-300 transition-colors" alt="Profile">
+                    </div>
+                </div>
+            </header>
+
+            <!-- Dynamic Content Views -->
+            <div id="content-area" class="flex-1 overflow-hidden relative">
+                
+                <!-- View: Kanban Board -->
+                <div id="view-board" class="h-full overflow-x-auto overflow-y-hidden custom-scrollbar p-6 view-transition">
+                    <div class="flex gap-6 h-full min-w-max" id="kanban-container">
+                        <!-- Columns injected by JS -->
+                    </div>
+                </div>
+
+                <!-- View: Analytics -->
+                <div id="view-analytics" class="hidden h-full overflow-y-auto custom-scrollbar p-6 lg:p-8 view-transition">
+                    <div class="max-w-7xl mx-auto space-y-6">
+                        <!-- Stats Grid -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-6">
+                            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 hover:shadow-md transition-shadow">
+                                <div class="flex items-center justify-between mb-4">
+                                    <div class="p-3 bg-blue-50 rounded-xl">
+                                        <i data-lucide="clipboard-list" class="w-6 h-6 text-blue-600"></i>
+                                    </div>
+                                    <span class="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-1 rounded-full flex items-center gap-1">
+                                        <i data-lucide="trending-up" class="w-3 h-3"></i> +12%
+                                    </span>
+                                </div>
+                                <h3 class="text-3xl font-bold text-slate-900" id="stat-total">0</h3>
+                                <p class="text-sm text-slate-500 mt-1 font-medium">Total Tasks</p>
+                            </div>
+                            
+                            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 hover:shadow-md transition-shadow">
+                                <div class="flex items-center justify-between mb-4">
+                                    <div class="p-3 bg-emerald-50 rounded-xl">
+                                        <i data-lucide="check-circle-2" class="w-6 h-6 text-emerald-600"></i>
+                                    </div>
+                                    <span class="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-1 rounded-full flex items-center gap-1">
+                                        <i data-lucide="trending-up" class="w-3 h-3"></i> +8%
+                                    </span>
+                                </div>
+                                <h3 class="text-3xl font-bold text-slate-900" id="stat-completed">0</h3>
+                                <p class="text-sm text-slate-500 mt-1 font-medium">Completed</p>
+                            </div>
+                            
+                            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 hover:shadow-md transition-shadow">
+                                <div class="flex items-center justify-between mb-4">
+                                    <div class="p-3 bg-amber-50 rounded-xl">
+                                        <i data-lucide="clock" class="w-6 h-6 text-amber-600"></i>
+                                    </div>
+                                    <span class="text-xs font-bold text-amber-600 bg-amber-50 px-2 py-1 rounded-full flex items-center gap-1">
+                                        <i data-lucide="minus" class="w-3 h-3"></i> 0%
+                                    </span>
+                                </div>
+                                <h3 class="text-3xl font-bold text-slate-900" id="stat-progress">0</h3>
+                                <p class="text-sm text-slate-500 mt-1 font-medium">In Progress</p>
+                            </div>
+                            
+                            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 hover:shadow-md transition-shadow">
+                                <div class="flex items-center justify-between mb-4">
+                                    <div class="p-3 bg-purple-50 rounded-xl">
+                                        <i data-lucide="users" class="w-6 h-6 text-purple-600"></i>
+                                    </div>
+                                    <span class="text-xs font-bold text-slate-600 bg-slate-100 px-2 py-1 rounded-full">Active</span>
+                                </div>
+                                <h3 class="text-3xl font-bold text-slate-900" id="stat-team">0</h3>
+                                <p class="text-sm text-slate-500 mt-1 font-medium">Team Members</p>
+                            </div>
+                        </div>
+
+                        <!-- Charts Section -->
+                        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                            <!-- Task Trend Chart -->
+                            <div class="lg:col-span-2 bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+                                <div class="flex items-center justify-between mb-6">
+                                    <h3 class="text-lg font-bold text-slate-900">Task Completion Trend</h3>
+                                    <select class="text-sm border-slate-200 rounded-lg focus:ring-indigo-500">
+                                        <option>This Week</option>
+                                        <option>Last Week</option>
+                                    </select>
+                                </div>
+                                <div class="h-64 flex items-end justify-between gap-3" id="completion-chart">
+                                    <!-- Bars generated by JS -->
+                                </div>
+                                <div class="flex justify-between mt-4 text-xs font-medium text-slate-400 uppercase tracking-wider">
+                                    <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+                                </div>
+                            </div>
+
+                            <!-- Team Performance -->
+                            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+                                <h3 class="text-lg font-bold text-slate-900 mb-6">Team Performance</h3>
+                                <div class="space-y-5" id="team-performance">
+                                    <!-- Generated by JS -->
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Velocity Card -->
+                        <div class="bg-gradient-to-br from-indigo-600 to-violet-700 rounded-2xl p-8 text-white relative overflow-hidden">
+                            <div class="absolute top-0 right-0 w-96 h-96 bg-white opacity-5 rounded-full -mr-48 -mt-48 blur-3xl"></div>
+                            <div class="absolute bottom-0 left-0 w-64 h-64 bg-violet-400 opacity-10 rounded-full -ml-32 -mb-32 blur-2xl"></div>
+                            
+                            <div class="relative z-10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8">
+                                <div class="flex-1">
+                                    <h3 class="text-2xl font-bold mb-2">Team Velocity</h3>
+                                    <p class="text-indigo-100 mb-6 text-sm">Sprint completion rate and burndown metrics</p>
+                                    <div class="flex flex-wrap gap-8">
+                                        <div>
+                                            <p class="text-4xl font-bold" id="velocity-percent">0%</p>
+                                            <p class="text-sm text-indigo-200 mt-1">Sprint Completion</p>
+                                        </div>
+                                        <div>
+                                            <p class="text-4xl font-bold" id="velocity-days">0</p>
+                                            <p class="text-sm text-indigo-200 mt-1">Avg. Days/Task</p>
+                                        </div>
+                                        <div>
+                                            <p class="text-4xl font-bold" id="velocity-points">0</p>
+                                            <p class="text-sm text-indigo-200 mt-1">Story Points</p>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <div class="relative w-32 h-32 flex-shrink-0">
+                                    <svg class="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
+                                        <circle cx="50" cy="50" r="42" stroke="rgba(255,255,255,0.2)" stroke-width="8" fill="none"/>
+                                        <circle id="velocity-ring" cx="50" cy="50" r="42" stroke="white" stroke-width="8" fill="none" 
+                                                stroke-dasharray="264" stroke-dashoffset="264" stroke-linecap="round" 
+                                                class="transition-all duration-1000 ease-out"/>
+                                    </svg>
+                                    <div class="absolute inset-0 flex items-center justify-center">
+                                        <span class="text-2xl font-bold" id="velocity-text">0%</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- View: Team -->
+                <div id="view-team" class="hidden h-full overflow-y-auto custom-scrollbar p-6 lg:p-8 view-transition">
+                    <div class="max-w-6xl mx-auto">
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="team-grid">
+                            <!-- Generated by JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- View: Calendar -->
+                <div id="view-calendar" class="hidden h-full overflow-y-auto custom-scrollbar p-6 lg:p-8 view-transition">
+                    <div class="max-w-5xl mx-auto bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+                        <div class="p-6 border-b border-slate-100 flex items-center justify-between">
+                            <div>
+                                <h3 class="text-xl font-bold text-slate-900">February 2024</h3>
+                                <p class="text-sm text-slate-500 mt-1">3 tasks due this week</p>
+                            </div>
+                            <div class="flex gap-2">
+                                <button class="p-2 hover:bg-slate-100 rounded-lg transition-colors border border-slate-200">
+                                    <i data-lucide="chevron-left" class="w-5 h-5 text-slate-600"></i>
+                                </button>
+                                <button class="p-2 hover:bg-slate-100 rounded-lg transition-colors border border-slate-200">
+                                    <i data-lucide="chevron-right" class="w-5 h-5 text-slate-600"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-7 bg-slate-50 border-b border-slate-200">
+                            <div class="py-3 text-center text-xs font-bold text-slate-500 uppercase tracking-wider">Sun</div>
+                            <div class="py-3 text-center text-xs font-bold text-slate-500 uppercase tracking-wider">Mon</div>
+                            <div class="py-3 text-center text-xs font-bold text-slate-500 uppercase tracking-wider">Tue</div>
+                            <div class="py-3 text-center text-xs font-bold text-slate-500 uppercase tracking-wider">Wed</div>
+                            <div class="py-3 text-center text-xs font-bold text-slate-500 uppercase tracking-wider">Thu</div>
+                            <div class="py-3 text-center text-xs font-bold text-slate-500 uppercase tracking-wider">Fri</div>
+                            <div class="py-3 text-center text-xs font-bold text-slate-500 uppercase tracking-wider">Sat</div>
+                        </div>
+                        <div class="grid grid-cols-7 auto-rows-fr bg-slate-200 gap-px" id="calendar-grid">
+                            <!-- Generated by JS -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Create Task Modal -->
+    <div id="task-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg modal-enter max-h-[90vh] overflow-y-auto">
+            <div class="p-6 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white z-10">
+                <h3 class="text-xl font-bold text-slate-900">Create New Task</h3>
+                <button onclick="app.closeTaskModal()" class="text-slate-400 hover:text-slate-600 p-1 hover:bg-slate-100 rounded-lg transition-colors">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            
+            <form id="task-form" onsubmit="app.createTask(event)" class="p-6 space-y-5">
+                <div>
+                    <label class="block text-sm font-semibold text-slate-700 mb-2">Task Title *</label>
+                    <input type="text" name="title" required 
+                           class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
+                           placeholder="e.g., Redesign Homepage">
+                </div>
+                
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-700 mb-2">Priority</label>
+                        <select name="priority" 
+                                class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all appearance-none cursor-pointer">
+                            <option value="low">Low Priority</option>
+                            <option value="medium" selected>Medium Priority</option>
+                            <option value="high">High Priority</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-700 mb-2">Due Date</label>
+                        <input type="date" name="dueDate" required
+                               class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-semibold text-slate-700 mb-2">Assignee</label>
+                    <select name="assignee" 
+                            class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all appearance-none cursor-pointer">
+                        <!-- Populated by JS -->
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-semibold text-slate-700 mb-2">Description</label>
+                    <textarea name="description" rows="3" 
+                              class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all resize-none"
+                              placeholder="Add task description..."></textarea>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-semibold text-slate-700 mb-3">Tags</label>
+                    <div class="flex flex-wrap gap-2" id="tag-selector">
+                        <button type="button" onclick="app.toggleTag(this, 'Design')" 
+                                class="px-4 py-2 rounded-full text-sm border border-slate-200 hover:border-indigo-300 transition-all font-medium" data-tag="Design">Design</button>
+                        <button type="button" onclick="app.toggleTag(this, 'Development')" 
+                                class="px-4 py-2 rounded-full text-sm border border-slate-200 hover:border-indigo-300 transition-all font-medium" data-tag="Development">Development</button>
+                        <button type="button" onclick="app.toggleTag(this, 'Marketing')" 
+                                class="px-4 py-2 rounded-full text-sm border border-slate-200 hover:border-indigo-300 transition-all font-medium" data-tag="Marketing">Marketing</button>
+                        <button type="button" onclick="app.toggleTag(this, 'Research')" 
+                                class="px-4 py-2 rounded-full text-sm border border-slate-200 hover:border-indigo-300 transition-all font-medium" data-tag="Research">Research</button>
+                        <button type="button" onclick="app.toggleTag(this, 'Bug')" 
+                                class="px-4 py-2 rounded-full text-sm border border-slate-200 hover:border-indigo-300 transition-all font-medium" data-tag="Bug">Bug</button>
+                    </div>
+                </div>
+
+                <div class="pt-4 flex gap-3">
+                    <button type="button" onclick="app.closeTaskModal()" 
+                            class="flex-1 px-4 py-2.5 border border-slate-300 text-slate-700 rounded-xl hover:bg-slate-50 transition-all font-medium">
+                        Cancel
+                    </button>
+                    <button type="submit" 
+                            class="flex-1 px-4 py-2.5 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 transition-all font-medium shadow-lg shadow-indigo-200 active:scale-95">
+                        Create Task
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Notification Panel -->
+    <div id="notif-panel" class="fixed top-16 right-6 w-80 bg-white rounded-2xl shadow-2xl border border-slate-200 z-40 hidden transform origin-top-right transition-all">
+        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+            <h4 class="font-bold text-slate-900">Notifications</h4>
+            <button onclick="app.clearNotifications()" class="text-xs text-indigo-600 hover:text-indigo-700 font-medium">Clear all</button>
+        </div>
+        <div class="max-h-96 overflow-y-auto" id="notif-list">
+            <div class="p-4 hover:bg-slate-50 border-b border-slate-50 cursor-pointer transition-colors">
+                <div class="flex gap-3">
+                    <div class="w-2 h-2 bg-indigo-500 rounded-full mt-2 flex-shrink-0"></div>
+                    <div>
+                        <p class="text-sm text-slate-900 font-medium">Task moved to Done</p>
+                        <p class="text-xs text-slate-500 mt-1">API Integration completed by Mike</p>
+                        <p class="text-xs text-slate-400 mt-1">2 minutes ago</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toast-container" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <script>
+        /**
+         * TaskFlow Pro - Fully Functional Task Management System
+         * Features: Drag & Drop, Real-time sync simulation, Analytics, Calendar
+         */
+
+        const app = {
+            // State Management
+            data: {
+                currentView: 'board',
+                draggedTask: null,
+                selectedTags: new Set(),
+                notifications: [],
+                currentUser: { id: 11, name: 'Alex Morgan', role: 'Product Lead' }
+            },
+
+            // Configuration
+            config: {
+                columns: [
+                    { id: 'todo', title: 'To Do', color: 'bg-slate-100', headerColor: 'border-slate-400', icon: 'circle' },
+                    { id: 'inprogress', title: 'In Progress', color: 'bg-blue-50', headerColor: 'border-blue-400', icon: 'loader' },
+                    { id: 'review', title: 'Review', color: 'bg-amber-50', headerColor: 'border-amber-400', icon: 'eye' },
+                    { id: 'done', title: 'Done', color: 'bg-emerald-50', headerColor: 'border-emerald-400', icon: 'check-circle' }
+                ],
+                priorities: {
+                    low: { color: 'bg-blue-100 text-blue-700 border-blue-200', label: 'Low' },
+                    medium: { color: 'bg-amber-100 text-amber-700 border-amber-200', label: 'Medium' },
+                    high: { color: 'bg-red-100 text-red-700 border-red-200', label: 'High' }
+                }
+            },
+
+            // Data Store (Simulating Firebase)
+            store: {
+                tasks: [
+                    { id: 1, title: 'Design System Architecture', status: 'todo', priority: 'high', assignee: 1, tags: ['Design'], dueDate: '2024-02-25', description: 'Create comprehensive design system documentation', createdAt: Date.now() },
+                    { id: 2, title: 'API Integration Module', status: 'inprogress', priority: 'high', assignee: 2, tags: ['Development'], dueDate: '2024-02-24', description: 'Integrate REST APIs with error handling', createdAt: Date.now() - 86400000 },
+                    { id: 3, title: 'User Research Interviews', status: 'review', priority: 'medium', assignee: 3, tags: ['Research'], dueDate: '2024-02-23', description: 'Conduct 5 user interviews for Q1 research', createdAt: Date.now() - 172800000 },
+                    { id: 4, title: 'Q1 Marketing Strategy', status: 'done', priority: 'low', assignee: 4, tags: ['Marketing'], dueDate: '2024-02-22', description: 'Complete marketing plan for Q1 2024', createdAt: Date.now() - 259200000 },
+                    { id: 5, title: 'Database Schema Design', status: 'todo', priority: 'high', assignee: 2, tags: ['Development'], dueDate: '2024-02-26', description: 'Design PostgreSQL schema for new features', createdAt: Date.now() - 100000 },
+                    { id: 6, title: 'React Component Library', status: 'inprogress', priority: 'medium', assignee: 1, tags: ['Design', 'Development'], dueDate: '2024-02-25', description: 'Build reusable React components', createdAt: Date.now() - 200000 },
+                    { id: 7, title: 'Bug: Fix Login Issue', status: 'todo', priority: 'high', assignee: 5, tags: ['Bug'], dueDate: '2024-02-23', description: 'Critical bug in authentication flow', createdAt: Date.now() }
+                ],
+                team: [
+                    { id: 1, name: 'Sarah Chen', role: 'UI/UX Designer', avatar: 'https://i.pravatar.cc/150?img=1', tasks: 0, efficiency: 98, status: 'online' },
+                    { id: 2, name: 'Mike Ross', role: 'Senior Developer', avatar: 'https://i.pravatar.cc/150?img=3', tasks: 0, efficiency: 95, status: 'online' },
+                    { id: 3, name: 'Emma Wilson', role: 'Product Manager', avatar: 'https://i.pravatar.cc/150?img=5', tasks: 0, efficiency: 92, status: 'away' },
+                    { id: 4, name: 'James Lee', role: 'Marketing Lead', avatar: 'https://i.pravatar.cc/150?img=8', tasks: 0, efficiency: 88, status: 'offline' },
+                    { id: 5, name: 'Lisa Park', role: 'Frontend Dev', avatar: 'https://i.pravatar.cc/150?img=9', tasks: 0, efficiency: 94, status: 'online' }
+                ]
+            },
+
+            // Initialization
+            init() {
+                this.updateTeamTaskCounts();
+                this.renderBoard();
+                this.renderAssigneeOptions();
+                this.setupEventListeners();
+                this.startRealtimeSimulation();
+                lucide.createIcons();
+                
+                console.log('✅ TaskFlow Pro initialized');
+            },
+
+            updateTeamTaskCounts() {
+                this.store.team.forEach(member => {
+                    member.tasks = this.store.tasks.filter(t => t.assignee === member.id && t.status !== 'done').length;
+                });
+            },
+
+            // Navigation
+            navigate(view) {
+                // Update sidebar
+                document.querySelectorAll('.sidebar-link').forEach(link => {
+                    link.classList.remove('active');
+                    link.classList.remove('bg-indigo-50', 'text-indigo-600');
+                });
+                document.getElementById(`nav-${view}`).classList.add('active');
+                
+                // Hide all views
+                document.querySelectorAll('[id^="view-"]').forEach(el => {
+                    el.classList.add('hidden');
+                });
+                
+                // Show selected view
+                const viewEl = document.getElementById(`view-${view}`);
+                viewEl.classList.remove('hidden');
+                viewEl.classList.add('view-transition');
+                
+                // Update header title
+                const titles = {
+                    board: 'Project Board',
+                    analytics: 'Team Analytics',
+                    team: 'Team Members',
+                    calendar: 'Calendar View'
+                };
+                document.getElementById('page-title').textContent = titles[view];
+                
+                this.data.currentView = view;
+                
+                // Render view-specific content
+                if (view === 'analytics') this.renderAnalytics();
+                if (view === 'team') this.renderTeam();
+                if (view === 'calendar') this.renderCalendar();
+                
+                // Re-init icons for new content
+                setTimeout(() => lucide.createIcons(), 50);
+            },
+
+            // Kanban Board Rendering
+            renderBoard() {
+                const container = document.getElementById('kanban-container');
+                container.innerHTML = '';
+                
+                this.config.columns.forEach(col => {
+                    const colTasks = this.store.tasks.filter(t => t.status === col.id);
+                    
+                    const colEl = document.createElement('div');
+                    colEl.className = `w-80 flex-shrink-0 flex flex-col max-h-full ${col.color} rounded-2xl border border-slate-200/60 shadow-sm`;
+                    
+                    colEl.innerHTML = `
+                        <div class="p-4 border-b-2 ${col.headerColor} border-opacity-40 flex items-center justify-between sticky top-0 bg-inherit rounded-t-2xl z-10 backdrop-blur-sm">
+                            <div class="flex items-center gap-2">
+                                <div class="w-2 h-2 rounded-full ${col.id === 'todo' ? 'bg-slate-400' : col.id === 'inprogress' ? 'bg-blue-400' : col.id === 'review' ? 'bg-amber-400' : 'bg-emerald-400'}"></div>
+                                <h3 class="font-bold text-slate-800">${col.title}</h3>
+                                <span class="px-2 py-0.5 bg-white/60 rounded-full text-xs font-bold text-slate-600">${colTasks.length}</span>
+                            </div>
+                            <button class="text-slate-400 hover:text-slate-600 p-1 hover:bg-white/50 rounded-lg transition-colors" onclick="app.showColumnMenu('${col.id}')">
+                                <i data-lucide="more-horizontal" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                        
+                        <div class="flex-1 overflow-y-auto p-3 space-y-3 column-drop-zone custom-scrollbar" 
+                             data-status="${col.id}"
+                             ondragover="app.handleDragOver(event)" 
+                             ondrop="app.handleDrop(event)"
+                             ondragleave="app.handleDragLeave(event)">
+                            ${colTasks.map((task, idx) => this.createTaskCard(task, idx)).join('')}
+                        </div>
+                        
+                        <div class="p-3 border-t border-slate-200/60 bg-white/30 rounded-b-2xl">
+                            <button onclick="app.openTaskModal('${col.id}')" 
+                                    class="w-full py-2.5 flex items-center justify-center gap-2 text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-white/60 rounded-xl transition-all border border-transparent hover:border-slate-200">
+                                <i data-lucide="plus" class="w-4 h-4"></i>
+                                Add Task
+                            </button>
+                        </div>
+                    `;
+                    
+                    container.appendChild(colEl);
+                });
+                
+                lucide.createIcons();
+            },
+
+            createTaskCard(task, index) {
+                const assignee = this.store.team.find(t => t.id === task.assignee) || this.store.team[0];
+                const priority = this.config.priorities[task.priority];
+                const delay = index * 0.05;
+                
+                return `
+                    <div class="task-card bg-white p-4 rounded-xl shadow-sm border border-slate-200 hover:shadow-md group animate-slide-in" 
+                         style="animation-delay: ${delay}s"
+                         draggable="true" 
+                         ondragstart="app.handleDragStart(event, ${task.id})"
+                         ondragend="app.handleDragEnd(event)"
+                         onclick="app.viewTaskDetails(${task.id})">
+                        
+                        <div class="flex items-start justify-between mb-2">
+                            <span class="px-2 py-1 rounded-lg text-xs font-bold border ${priority.color}">${priority.label}</span>
+                            <button class="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-slate-600 transition-opacity" onclick="event.stopPropagation(); app.deleteTask(${task.id})">
+                                <i data-lucide="x" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                        
+                        <h4 class="font-bold text-slate-900 mb-1 line-clamp-2 leading-tight">${task.title}</h4>
+                        <p class="text-sm text-slate-500 mb-3 line-clamp-2 leading-relaxed">${task.description}</p>
+                        
+                        <div class="flex flex-wrap gap-1.5 mb-3">
+                            ${task.tags.map(tag => `<span class="px-2 py-0.5 bg-slate-100 text-slate-600 text-xs rounded-md font-medium border border-slate-200">${tag}</span>`).join('')}
+                        </div>
+                        
+                        <div class="flex items-center justify-between pt-3 border-t border-slate-100">
+                            <div class="flex items-center gap-2">
+                                <img src="${assignee.avatar}" class="w-6 h-6 rounded-full border border-slate-200 object-cover" alt="${assignee.name}" title="${assignee.name}">
+                                <span class="text-xs font-medium text-slate-600">${assignee.name.split(' ')[0]}</span>
+                            </div>
+                            <div class="flex items-center gap-1.5 text-xs font-medium ${new Date(task.dueDate) < new Date() ? 'text-red-500' : 'text-slate-400'}">
+                                <i data-lucide="clock" class="w-3 h-3"></i>
+                                <span>${this.formatDate(task.dueDate)}</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            },
+
+            // Drag and Drop Handlers
+            handleDragStart(e, taskId) {
+                this.data.draggedTask = taskId;
+                e.target.classList.add('dragging');
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', taskId);
+            },
+
+            handleDragEnd(e) {
+                e.target.classList.remove('dragging');
+                document.querySelectorAll('.column-drop-zone').forEach(zone => {
+                    zone.classList.remove('drag-over');
+                });
+            },
+
+            handleDragOver(e) {
+                e.preventDefault();
+                const zone = e.currentTarget;
+                if (!zone.classList.contains('drag-over')) {
+                    zone.classList.add('drag-over');
+                }
+            },
+
+            handleDragLeave(e) {
+                const zone = e.currentTarget;
+                // Only remove if we're actually leaving the zone (not entering a child)
+                if (!zone.contains(e.relatedTarget)) {
+                    zone.classList.remove('drag-over');
+                }
+            },
+
+            handleDrop(e) {
+                e.preventDefault();
+                const zone = e.currentTarget;
+                zone.classList.remove('drag-over');
+                
+                const newStatus = zone.dataset.status;
+                const taskId = parseInt(this.data.draggedTask);
+                const task = this.store.tasks.find(t => t.id === taskId);
+                
+                if (task && task.status !== newStatus) {
+                    const oldStatus = task.status;
+                    task.status = newStatus;
+                    
+                    // Update UI
+                    this.renderBoard();
+                    this.updateTeamTaskCounts();
+                    
+                    // Show notification
+                    const colName = this.config.columns.find(c => c.id === newStatus).title;
+                    this.showToast(`Task moved to ${colName}`, 'success');
+                    
+                    // Add to activity log
+                    this.addNotification(`Task "${task.title}" moved from ${oldStatus} to ${newStatus}`);
+                    
+                    // Simulate Firebase sync
+                    console.log(`[Firebase] Updated task ${taskId}: status changed to ${newStatus}`);
+                }
+            },
+
+            // Task Management
+            openTaskModal(defaultStatus = 'todo') {
+                this.data.selectedTags.clear();
+                document.getElementById('task-modal').classList.remove('hidden');
+                document.querySelectorAll('#tag-selector button').forEach(btn => {
+                    btn.classList.remove('tag-active');
+                });
+                
+                // Set default date to today
+                const today = new Date().toISOString().split('T')[0];
+                document.querySelector('input[name="dueDate"]').value = today;
+            },
+
+            closeTaskModal() {
+                document.getElementById('task-modal').classList.add('hidden');
+                document.getElementById('task-form').reset();
+                this.data.selectedTags.clear();
+                document.querySelectorAll('#tag-selector button').forEach(btn => {
+                    btn.classList.remove('tag-active');
+                });
+            },
+
+            createTask(e) {
+                e.preventDefault();
+                const form = e.target;
+                const formData = new FormData(form);
+                
+                const newTask = {
+                    id: Date.now(),
+                    title: formData.get('title'),
+                    priority: formData.get('priority'),
+                    dueDate: formData.get('dueDate'),
+                    assignee: parseInt(formData.get('assignee')),
+                    description: formData.get('description') || 'No description provided',
+                    tags: Array.from(this.data.selectedTags),
+                    status: 'todo',
+                    createdAt: Date.now()
+                };
+                
+                this.store.tasks.push(newTask);
+                this.updateTeamTaskCounts();
+                this.renderBoard();
+                this.closeTaskModal();
+                this.showToast('Task created successfully', 'success');
+                this.addNotification(`New task created: ${newTask.title}`);
+            },
+
+            deleteTask(taskId) {
+                if (confirm('Are you sure you want to delete this task?')) {
+                    const task = this.store.tasks.find(t => t.id === taskId);
+                    this.store.tasks = this.store.tasks.filter(t => t.id !== taskId);
+                    this.updateTeamTaskCounts();
+                    this.renderBoard();
+                    this.showToast('Task deleted', 'neutral');
+                    this.addNotification(`Task deleted: ${task.title}`);
+                }
+            },
+
+            viewTaskDetails(taskId) {
+                const task = this.store.tasks.find(t => t.id === taskId);
+                // Could expand to show modal with full details
+                console.log('Viewing task:', task);
+            },
+
+            // Tag Selection
+            toggleTag(btn, tag) {
+                if (this.data.selectedTags.has(tag)) {
+                    this.data.selectedTags.delete(tag);
+                    btn.classList.remove('tag-active');
+                } else {
+                    this.data.selectedTags.add(tag);
+                    btn.classList.add('tag-active');
+                }
+            },
+
+            renderAssigneeOptions() {
+                const select = document.querySelector('select[name="assignee"]');
+                select.innerHTML = this.store.team.map(member => 
+                    `<option value="${member.id}">${member.name} (${member.role})</option>`
+                ).join('');
+            },
+
+            // Analytics Rendering
+            renderAnalytics() {
+                this.updateTeamTaskCounts();
+                
+                // Update stats
+                const total = this.store.tasks.length;
+                const completed = this.store.tasks.filter(t => t.status === 'done').length;
+                const inProgress = this.store.tasks.filter(t => t.status === 'inprogress').length;
+                
+                document.getElementById('stat-total').textContent = total;
+                document.getElementById('stat-completed').textContent = completed;
+                document.getElementById('stat-progress').textContent = inProgress;
+                document.getElementById('stat-team').textContent = this.store.team.length;
+                
+                // Calculate velocity
+                const velocity = total > 0 ? Math.round((completed / total) * 100) : 0;
+                document.getElementById('velocity-percent').textContent = velocity + '%';
+                document.getElementById('velocity-text').textContent = velocity + '%';
+                document.getElementById('velocity-days').textContent = (Math.random() * 2 + 2).toFixed(1);
+                document.getElementById('velocity-points').textContent = Math.floor(completed * 1.5);
+                
+                // Animate ring
+                const circumference = 2 * Math.PI * 42; // r=42
+                const offset = circumference - (velocity / 100) * circumference;
+                setTimeout(() => {
+                    document.getElementById('velocity-ring').style.strokeDashoffset = offset;
+                }, 100);
+                
+                // Render chart
+                this.renderChart();
+                
+                // Render team performance
+                const perfContainer = document.getElementById('team-performance');
+                perfContainer.innerHTML = this.store.team
+                    .sort((a, b) => b.efficiency - a.efficiency)
+                    .map(member => `
+                        <div class="flex items-center gap-4 group">
+                            <img src="${member.avatar}" class="w-10 h-10 rounded-full object-cover border-2 border-white shadow-sm" alt="${member.name}">
+                            <div class="flex-1 min-w-0">
+                                <div class="flex items-center justify-between mb-1.5">
+                                    <span class="font-bold text-slate-900 text-sm truncate">${member.name}</span>
+                                    <span class="text-xs font-bold text-slate-500">${member.efficiency}%</span>
+                                </div>
+                                <div class="h-2 bg-slate-100 rounded-full overflow-hidden">
+                                    <div class="h-full bg-gradient-to-r from-indigo-500 to-violet-500 rounded-full progress-fill shadow-sm" 
+                                         style="width: 0%" 
+                                         data-width="${member.efficiency}%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    `).join('');
+                
+                // Animate progress bars
+                setTimeout(() => {
+                    document.querySelectorAll('.progress-fill').forEach(bar => {
+                        bar.style.width = bar.dataset.width;
+                    });
+                }, 100);
+            },
+
+            renderChart() {
+                const container = document.getElementById('completion-chart');
+                const data = [45, 72, 38, 89, 95, 56, 78];
+                const max = Math.max(...data);
+                
+                container.innerHTML = data.map((val, i) => {
+                    const height = (val / max) * 100;
+                    const isToday = i === 4; // Highlight today (Friday)
+                    
+                    return `
+                        <div class="flex-1 flex flex-col items-center gap-2 group cursor-pointer">
+                            <div class="relative w-full max-w-[40px] bg-slate-100 rounded-t-lg overflow-hidden transition-all duration-500 hover:bg-indigo-100" 
+                                 style="height: ${height}%">
+                                <div class="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-indigo-600 to-indigo-400 rounded-t-lg transition-all duration-700 ease-out chart-bar group-hover:from-violet-600 group-hover:to-violet-400" 
+                                     style="height: 0%"
+                                     data-height="100%"></div>
+                                ${isToday ? '<div class="absolute -top-1 left-1/2 transform -translate-x-1/2 w-2 h-2 bg-indigo-600 rounded-full"></div>' : ''}
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+                
+                // Animate bars
+                setTimeout(() => {
+                    container.querySelectorAll('.chart-bar').forEach((bar, idx) => {
+                        setTimeout(() => {
+                            bar.style.height = bar.dataset.height;
+                        }, idx * 100);
+                    });
+                }, 100);
+            },
+
+            // Team View
+            renderTeam() {
+                const container = document.getElementById('team-grid');
+                this.updateTeamTaskCounts();
+                
+                container.innerHTML = this.store.team.map(member => {
+                    const statusColors = {
+                        online: 'bg-emerald-500',
+                        away: 'bg-amber-500',
+                        offline: 'bg-slate-400'
+                    };
+                    
+                    return `
+                        <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 hover:shadow-lg transition-all group cursor-pointer">
+                            <div class="flex items-start justify-between mb-4">
+                                <div class="relative">
+                                    <img src="${member.avatar}" class="w-16 h-16 rounded-full object-cover border-4 border-indigo-50 group-hover:border-indigo-100 transition-colors" alt="${member.name}">
+                                    <div class="absolute bottom-0 right-0 w-4 h-4 ${statusColors[member.status]} border-2 border-white rounded-full"></div>
+                                </div>
+                                <button class="text-slate-400 hover:text-indigo-600 transition-colors p-2 hover:bg-indigo-50 rounded-lg">
+                                    <i data-lucide="mail" class="w-5 h-5"></i>
+                                </button>
+                            </div>
+                            
+                            <h3 class="text-lg font-bold text-slate-900 mb-1">${member.name}</h3>
+                            <p class="text-sm text-slate-500 mb-4 font-medium">${member.role}</p>
+                            
+                            <div class="grid grid-cols-2 gap-4 py-4 border-t border-slate-100">
+                                <div class="text-center">
+                                    <p class="text-2xl font-bold text-slate-900">${member.tasks}</p>
+                                    <p class="text-xs text-slate-500 font-medium uppercase tracking-wider mt-1">Active</p>
+                                </div>
+                                <div class="text-center border-l border-slate-100">
+                                    <p class="text-2xl font-bold text-slate-900">${member.efficiency}%</p>
+                                    <p class="text-xs text-slate-500 font-medium uppercase tracking-wider mt-1">Efficiency</p>
+                                </div>
+                            </div>
+                            
+                            <div class="flex gap-2 mt-2">
+                                <span class="px-3 py-1 bg-indigo-50 text-indigo-700 rounded-full text-xs font-bold">Design</span>
+                                <span class="px-3 py-1 bg-purple-50 text-purple-700 rounded-full text-xs font-bold">Review</span>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            },
+
+            // Calendar View
+            renderCalendar() {
+                const container = document.getElementById('calendar-grid');
+                const daysInMonth = 29;
+                const startDay = 4; // Feb 1, 2024 is Thursday
+                
+                let html = '';
+                
+                // Empty cells for days before start
+                for (let i = 0; i < startDay; i++) {
+                    html += '<div class="bg-white h-28 md:h-32"></div>';
+                }
+                
+                // Days
+                for (let day = 1; day <= daysInMonth; day++) {
+                    const dateStr = `2024-02-${day.toString().padStart(2, '0')}`;
+                    const dayTasks = this.store.tasks.filter(t => t.dueDate === dateStr);
+                    const isToday = day === 22; // Simulate today
+                    
+                    html += `
+                        <div class="bg-white h-28 md:h-32 p-2 hover:bg-slate-50 transition-colors relative group border-b border-r border-slate-100 ${isToday ? 'bg-indigo-50/30' : ''}">
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="text-sm font-bold ${isToday ? 'text-indigo-600 bg-indigo-100 w-7 h-7 flex items-center justify-center rounded-full' : 'text-slate-700'}">${day}</span>
+                                ${dayTasks.length > 0 ? `<span class="text-xs font-bold text-slate-400">${dayTasks.length} tasks</span>` : ''}
+                            </div>
+                            <div class="space-y-1 overflow-hidden">
+                                ${dayTasks.slice(0, 2).map(task => `
+                                    <div class="px-2 py-1 bg-indigo-100 text-indigo-700 text-xs rounded font-medium truncate cursor-pointer hover:bg-indigo-200 transition-colors" 
+                                         onclick="app.focusTask(${task.id})">
+                                        ${task.title}
+                                    </div>
+                                `).join('')}
+                                ${dayTasks.length > 2 ? `<div class="text-xs text-slate-400 pl-2">+${dayTasks.length - 2} more</div>` : ''}
+                            </div>
+                            ${dayTasks.length === 0 ? `
+                                <button onclick="app.openTaskModal()" class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-white/50">
+                                    <div class="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600">
+                                        <i data-lucide="plus" class="w-4 h-4"></i>
+                                    </div>
+                                </button>
+                            ` : ''}
+                        </div>
+                    `;
+                }
+                
+                container.innerHTML = html;
+                lucide.createIcons();
+            },
+
+            focusTask(taskId) {
+                this.navigate('board');
+                // Could add highlighting logic here
+            },
+
+            // Real-time Simulation
+            startRealtimeSimulation() {
+                // Simulate incoming changes every 20-40 seconds
+                setInterval(() => {
+                    if (Math.random() > 0.6) {
+                        this.simulateExternalChange();
+                    }
+                }, 25000);
+            },
+
+            simulateExternalChange() {
+                const actions = ['move', 'create', 'update'];
+                const action = actions[Math.floor(Math.random() * actions.length)];
+                
+                if (action === 'move' && this.store.tasks.length > 0) {
+                    const randomTask = this.store.tasks[Math.floor(Math.random() * this.store.tasks.length)];
+                    const statuses = ['todo', 'inprogress', 'review', 'done'];
+                    const newStatus = statuses[Math.floor(Math.random() * statuses.length)];
+                    
+                    if (randomTask.status !== newStatus) {
+                        randomTask.status = newStatus;
+                        this.updateTeamTaskCounts();
+                        
+                        if (this.data.currentView === 'board') {
+                            this.renderBoard();
+                        }
+                        
+                        const colName = this.config.columns.find(c => c.id === newStatus).title;
+                        this.showToast(`Update: "${randomTask.title}" moved to ${colName}`, 'info');
+                        this.addNotification(`Team member moved task to ${colName}`);
+                    }
+                }
+            },
+
+            // Notifications
+            toggleNotifications() {
+                const panel = document.getElementById('notif-panel');
+                panel.classList.toggle('hidden');
+            },
+
+            addNotification(message) {
+                const notif = {
+                    id: Date.now(),
+                    message: message,
+                    time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                    read: false
+                };
+                this.data.notifications.unshift(notif);
+                
+                // Update badge
+                const badge = document.getElementById('notif-badge');
+                badge.classList.remove('hidden');
+                
+                // Add to panel
+                const list = document.getElementById('notif-list');
+                const item = document.createElement('div');
+                item.className = 'p-4 hover:bg-slate-50 border-b border-slate-50 cursor-pointer transition-colors animate-slide-in';
+                item.innerHTML = `
+                    <div class="flex gap-3">
+                        <div class="w-2 h-2 bg-indigo-500 rounded-full mt-2 flex-shrink-0"></div>
+                        <div>
+                            <p class="text-sm text-slate-900 font-medium">${message}</p>
+                            <p class="text-xs text-slate-400 mt-1">${notif.time}</p>
+                        </div>
+                    </div>
+                `;
+                list.insertBefore(item, list.firstChild);
+            },
+
+            clearNotifications() {
+                this.data.notifications = [];
+                document.getElementById('notif-list').innerHTML = '<div class="p-8 text-center text-slate-400 text-sm">No notifications</div>';
+                document.getElementById('notif-badge').classList.add('hidden');
+            },
+
+            // Toast System
+            showToast(message, type = 'success') {
+                const container = document.getElementById('toast-container');
+                const toast = document.createElement('div');
+                
+                const icons = {
+                    success: 'check-circle',
+                    error: 'x-circle',
+                    info: 'info',
+                    neutral: 'bell'
+                };
+                
+                const colors = {
+                    success: 'bg-emerald-600',
+                    error: 'bg-red-600',
+                    info: 'bg-indigo-600',
+                    neutral: 'bg-slate-700'
+                };
+                
+                toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl shadow-2xl text-white min-w-[300px] toast-enter ${colors[type]}`;
+                toast.innerHTML = `
+                    <i data-lucide="${icons[type]}" class="w-5 h-5 flex-shrink-0"></i>
+                    <span class="font-medium text-sm">${message}</span>
+                `;
+                
+                container.appendChild(toast);
+                lucide.createIcons();
+                
+                setTimeout(() => {
+                    toast.classList.remove('toast-enter');
+                    toast.classList.add('toast-exit');
+                    setTimeout(() => toast.remove(), 300);
+                }, 3000);
+            },
+
+            // Utilities
+            formatDate(dateStr) {
+                const date = new Date(dateStr);
+                const today = new Date();
+                const diff = Math.ceil((date - today) / (1000 * 60 * 60 * 24));
+                
+                if (diff === 0) return 'Today';
+                if (diff === 1) return 'Tomorrow';
+                if (diff === -1) return 'Yesterday';
+                if (diff < 0) return `${Math.abs(diff)}d ago`;
+                return `${diff}d left`;
+            },
+
+            setupEventListeners() {
+                // Search functionality
+                document.getElementById('search-input').addEventListener('input', (e) => {
+                    const term = e.target.value.toLowerCase();
+                    if (term === '') {
+                        this.renderBoard();
+                        return;
+                    }
+                    
+                    const filtered = this.store.tasks.filter(t => 
+                        t.title.toLowerCase().includes(term) || 
+                        t.description.toLowerCase().includes(term)
+                    );
+                    
+                    // Temporary render with filtered results
+                    // In a full app, this would filter the view
+                    console.log('Searching for:', term, filtered);
+                });
+                
+                // Close modal on escape
+                document.addEventListener('keydown', (e) => {
+                    if (e.key === 'Escape') {
+                        this.closeTaskModal();
+                        document.getElementById('notif-panel').classList.add('hidden');
+                    }
+                });
+            },
+
+            showColumnMenu(colId) {
+                // Could implement dropdown menu
+                console.log('Column menu:', colId);
+            }
+        };
+
+        // Initialize when DOM is ready
+        document.addEventListener('DOMContentLoaded', () => {
+            app.init();
+        });
+
+        // Prevent accidental navigation
+        window.addEventListener('beforeunload', (e) => {
+            if (app.data.draggedTask) {
+                e.preventDefault();
+                e.returnValue = '';
+            }
+        });
+    </script>
+</body>
+</html>
